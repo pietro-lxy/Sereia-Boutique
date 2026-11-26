@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "*.php",
+      "use": "vercel-php@0.6.0"
+    },
+    {
+      "src": "style.css",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "uploads/**",
+      "use": "@vercel/static"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/style.css",
+      "dest": "/style.css"
+    },
+    {
+      "src": "/uploads/(.*)",
+      "dest": "/uploads/$1"
+    },
+    {
+      "src": "/index.php",
+      "dest": "/index.php"
+    },
+    {
+      "src": "/$",
+      "dest": "/index.php"
+    },
+    {
+      "src": "/gerar_admin.php",
+      "dest": "/gerar_admin.php"
+    },
+    {
+      "src": "/migracao_estoque.php",
+      "dest": "/migracao_estoque.php"
+    },
+    {
+      "src": "/cron_expirar_reservas.php",
+      "dest": "/cron_expirar_reservas.php"
+    },
+    {
+      "src": "/(.*\\.php)",
+      "dest": "/$1"
+    }
+  ]
+}

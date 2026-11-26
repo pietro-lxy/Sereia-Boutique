@@ -1,0 +1,24 @@
+# ── Variáveis de ambiente (NUNCA commitar) ──────────────────────────────
+.env
+.env.local
+.env.production
+
+# ── Dependências do Composer ─────────────────────────────────────────────
+vendor/
+composer.lock
+
+# ── Uploads locais (imagens ficam no Cloudinary em produção) ─────────────
+uploads/
+
+# ── Arquivos de sistema Windows/macOS ────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ── IDEs ─────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.code-workspace
+
+# ── Logs ─────────────────────────────────────────────────────────────────
+*.log
