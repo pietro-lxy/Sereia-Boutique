@@ -189,7 +189,7 @@ function processarImagem(string $input_name, int $produto_id = 0, ?string $camin
 
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $tmp);
-    finfo_close($finfo);
+    unset($finfo);
 
     if (!in_array($ext, $exts_ok, true) || !in_array($mime, $mimes_ok, true)) {
         return null;

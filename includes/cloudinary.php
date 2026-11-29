@@ -65,7 +65,7 @@ function cloudinaryUpload(string $caminho_tmp, ?string $pasta = null): ?array
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlErr  = curl_error($ch);
-    curl_close($ch);
+    unset($ch);
 
     if ($curlErr) {
         error_log("[Cloudinary] cURL error: {$curlErr}");
@@ -118,7 +118,7 @@ function cloudinaryDelete(string $public_id): bool
     ]);
 
     $response = curl_exec($ch);
-    curl_close($ch);
+    unset($ch);
 
     $data = json_decode($response, true);
     return ($data['result'] ?? '') === 'ok';
