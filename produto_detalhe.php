@@ -12,7 +12,7 @@ if ($id <= 0) {
 }
 
 $stmt = $conn->prepare(
-    "SELECT id, titulo, descricao, preco, tamanho, imagem, imagem2, imagem3, imagem4
+    "SELECT id, titulo, descricao, preco, tamanho, tipo_tamanho, imagem, imagem2, imagem3, imagem4
      FROM produtos WHERE id = ?"
 );
 $stmt->bind_param("i", $id);
@@ -35,7 +35,9 @@ if (!$produto) {
     $titulo_pagina = htmlspecialchars($produto['titulo']) . ' — Sereia Boutique';
 
     // Busca estoque por tamanho
-    $tamanhos_lista = ['PP', 'P', 'M', 'G', 'GG'];
+    require_once 'includes/estoque.php';
+    $tipo_tamanho   = $produto['tipo_tamanho'] ?? 'letras';
+    $tamanhos_lista = getTamanhosPorTipo($tipo_tamanho);
     $estoque = [];
     foreach ($tamanhos_lista as $tam) {
         $estoque[$tam] = 0;

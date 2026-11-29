@@ -1,27 +1,33 @@
-﻿<?php
+<?php
 session_start();
 require_once 'includes/functions.php';
 requireAdmin();
 require_once 'includes/conexao.php';
+require_once 'includes/estoque.php';
 
 $mensagem        = '';
 $classe_mensagem = '';
-$tamanhos_lista  = ['PP', 'P', 'M', 'G', 'GG'];
+$tamanhos_letras   = ESTOQUE_TAMANHOS_LETRAS;
+$tamanhos_numerico = ESTOQUE_TAMANHOS_NUMERICO;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $titulo    = trim($_POST['titulo']    ?? '');
-    $descricao = trim($_POST['descricao'] ?? '');
-    $preco     = floatval(str_replace(',', '.', $_POST['preco'] ?? '0'));
+    $titulo      = trim($_POST['titulo']      ?? '');
+    $descricao   = trim($_POST['descricao']   ?? '');
+    $preco       = floatval(str_replace(',', '.', $_POST['preco'] ?? '0'));
+    $tipo_tamanho = in_array($_POST['tipo_tamanho'] ?? '', ['letras', 'numerico'])
+                    ? $_POST['tipo_tamanho']
+                    : 'letras';
+    $tamanhos_lista = getTamanhosPorTipo($tipo_tamanho);
 
-    // Coleta quantidades por tamanho
+    // Coleta quantidades por tamanho conforme o tipo escolhido
     $estoque = [];
     foreach ($tamanhos_lista as $tam) {
         $qty = intval($_POST['estoque_' . $tam] ?? 0);
         $estoque[$tam] = max(0, $qty);
     }
 
-    // Tamanho principal = maior estoque ou M como fallback
-    $tamanho_principal = 'M';
+    // Tamanho principal = maior estoque ou primeiro tamanho como fallback
+    $tamanho_principal = $tamanhos_lista[2] ?? $tamanhos_lista[0]; // M ou 38
     $max_qty = -1;
     foreach ($estoque as $tam => $qty) {
         if ($qty > $max_qty) { $max_qty = $qty; $tamanho_principal = $tam; }
@@ -43,10 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Insere o produto para obter o ID real
             $stmt = $conn->prepare(
-                "INSERT INTO produtos (titulo, descricao, preco, tamanho, imagem, imagem2, imagem3, imagem4)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO produtos (titulo, descricao, preco, tamanho, tipo_tamanho, imagem, imagem2, imagem3, imagem4)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
-            $stmt->bind_param("ssdsssss", $titulo, $descricao, $preco, $tamanho_principal, $imagem1, $imagem2, $imagem3, $imagem4);
+            $stmt->bind_param("ssdssssss", $titulo, $descricao, $preco, $tamanho_principal, $tipo_tamanho, $imagem1, $imagem2, $imagem3, $imagem4);
 
             if ($stmt->execute()) {
                 $produto_id = $conn->insert_id;
@@ -102,11 +108,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
+        .tipo-tamanho-selector {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+        .tipo-tamanho-selector label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: 2px solid var(--surface-border);
+            background: var(--surface);
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .tipo-tamanho-selector input[type="radio"] {
+            accent-color: var(--primary-dark, #58a2a3);
+            width: 16px;
+            height: 16px;
+        }
+        .tipo-tamanho-selector label:has(input:checked) {
+            border-color: var(--primary-dark, #58a2a3);
+            background: rgba(88, 162, 163, 0.1);
+            color: var(--primary-dark, #58a2a3);
+        }
         .estoque-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
             gap: 12px;
             margin-top: 8px;
+        }
+        .estoque-grid-numerico {
+            grid-template-columns: repeat(4, 1fr);
         }
         .estoque-item {
             display: flex;
@@ -141,8 +179,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             margin-bottom: 4px;
             display: block;
         }
+        .estoque-panel { display: none; }
+        .estoque-panel.ativo { display: block; }
         @media (max-width: 480px) {
             .estoque-grid { grid-template-columns: repeat(3, 1fr); }
+            .estoque-grid-numerico { grid-template-columns: repeat(3, 1fr); }
         }
     </style>
 </head>
@@ -177,12 +218,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        value="<?= htmlspecialchars($_POST['preco'] ?? '') ?>">
             </div>
 
-            <!-- ESTOQUE POR TAMANHO -->
+            <!-- TIPO DE TAMANHO -->
             <div class="form-group">
-                <label>Estoque por Tamanho</label>
+                <label>Tipo de Tamanho</label>
+                <div class="tipo-tamanho-selector">
+                    <label>
+                        <input type="radio" name="tipo_tamanho" value="letras"
+                               <?= (($_POST['tipo_tamanho'] ?? 'letras') === 'letras') ? 'checked' : '' ?>
+                               onchange="alternarTipoTamanho(this.value)">
+                        🔤 PP / P / M / G / GG
+                    </label>
+                    <label>
+                        <input type="radio" name="tipo_tamanho" value="numerico"
+                               <?= (($_POST['tipo_tamanho'] ?? '') === 'numerico') ? 'checked' : '' ?>
+                               onchange="alternarTipoTamanho(this.value)">
+                        🔢 Numérico (34–46)
+                    </label>
+                </div>
+            </div>
+
+            <!-- ESTOQUE — LETRAS -->
+            <div class="form-group estoque-panel <?= (($_POST['tipo_tamanho'] ?? 'letras') === 'letras') ? 'ativo' : '' ?>" id="painel-letras">
+                <label>Estoque por Tamanho (PP / P / M / G / GG)</label>
                 <span class="estoque-section-label">Informe a quantidade disponível em cada tamanho (0 = indisponível)</span>
                 <div class="estoque-grid">
-                    <?php foreach ($tamanhos_lista as $tam): ?>
+                    <?php foreach ($tamanhos_letras as $tam): ?>
+                    <div class="estoque-item">
+                        <label for="estoque_<?= $tam ?>"><?= $tam ?></label>
+                        <input type="number" id="estoque_<?= $tam ?>"
+                               name="estoque_<?= $tam ?>"
+                               class="form-control"
+                               min="0" max="9999" step="1"
+                               value="<?= intval($_POST['estoque_' . $tam] ?? 0) ?>">
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+
+            <!-- ESTOQUE — NUMÉRICO -->
+            <div class="form-group estoque-panel <?= (($_POST['tipo_tamanho'] ?? '') === 'numerico') ? 'ativo' : '' ?>" id="painel-numerico">
+                <label>Estoque por Tamanho Numérico</label>
+                <span class="estoque-section-label">Informe a quantidade disponível em cada numeração (0 = indisponível)</span>
+                <div class="estoque-grid estoque-grid-numerico">
+                    <?php foreach ($tamanhos_numerico as $tam): ?>
                     <div class="estoque-item">
                         <label for="estoque_<?= $tam ?>"><?= $tam ?></label>
                         <input type="number" id="estoque_<?= $tam ?>"
@@ -224,5 +302,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <?php include 'includes/rodape.php'; ?>
+<script>
+function alternarTipoTamanho(tipo) {
+    document.querySelectorAll('.estoque-panel').forEach(el => el.classList.remove('ativo'));
+    document.getElementById('painel-' + tipo).classList.add('ativo');
+
+    // Zera inputs do painel inativo para não enviar lixo
+    const inativo = tipo === 'letras' ? 'painel-numerico' : 'painel-letras';
+    document.querySelectorAll('#' + inativo + ' input[type="number"]').forEach(inp => inp.value = 0);
+}
+</script>
 </body>
 </html>

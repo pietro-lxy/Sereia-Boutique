@@ -24,7 +24,21 @@
  * ─────────────────────────────────────────────────────────────
  */
 
-const ESTOQUE_TAMANHOS_VALIDOS = ['PP', 'P', 'M', 'G', 'GG'];
+const ESTOQUE_TAMANHOS_LETRAS   = ['PP', 'P', 'M', 'G', 'GG'];
+const ESTOQUE_TAMANHOS_NUMERICO = ['34', '36', '38', '40', '42', '44', '46'];
+const ESTOQUE_TAMANHOS_VALIDOS  = ['PP', 'P', 'M', 'G', 'GG', '34', '36', '38', '40', '42', '44', '46'];
+
+/** Retorna os tamanhos válidos conforme o tipo do produto. */
+function getTamanhosPorTipo(string $tipo): array
+{
+    return $tipo === 'numerico' ? ESTOQUE_TAMANHOS_NUMERICO : ESTOQUE_TAMANHOS_LETRAS;
+}
+
+/** Verifica se um tamanho é válido para um determinado tipo. */
+function tamanhoValido(string $tamanho, string $tipo): bool
+{
+    return in_array(strtoupper(trim($tamanho)), getTamanhosPorTipo($tipo), true);
+}
 
 /** prepare() que sempre lança exceção em caso de falha (independe do mysqli_report). */
 function estoquePrepare(mysqli $conn, string $sql): mysqli_stmt

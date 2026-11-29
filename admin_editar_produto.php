@@ -4,9 +4,11 @@ require_once 'includes/functions.php';
 requireAdmin();
 require_once 'includes/conexao.php';
 require_once 'includes/reserva_carrinho.php';
+require_once 'includes/estoque.php';
 
 $id = intval($_GET['id'] ?? 0);
-$tamanhos_lista = ['PP', 'P', 'M', 'G', 'GG'];
+$tamanhos_letras   = ESTOQUE_TAMANHOS_LETRAS;
+$tamanhos_numerico = ESTOQUE_TAMANHOS_NUMERICO;
 
 if ($id <= 0) {
     header('Location: admin_produtos.php');
@@ -26,10 +28,14 @@ if (!$produto) {
     exit();
 }
 
+// Tipo de tamanho do produto
+$tipo_tamanho_atual = $produto['tipo_tamanho'] ?? 'letras';
+$tamanhos_lista     = getTamanhosPorTipo($tipo_tamanho_atual);
+
 // Busca estoque atual por tamanho
 $estoque_atual = [];
-foreach ($tamanhos_lista as $tam) {
-    $estoque_atual[$tam] = 0; // padrão
+foreach (array_merge($tamanhos_letras, $tamanhos_numerico) as $tam) {
+    $estoque_atual[$tam] = 0;
 }
 $stmt_est = $conn->prepare("SELECT tamanho, quantidade FROM estoque_tamanhos WHERE produto_id = ?");
 $stmt_est->bind_param("i", $id);
@@ -47,11 +53,15 @@ $mensagem        = '';
 $classe_mensagem = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $titulo    = trim($_POST['titulo']    ?? '');
-    $descricao = trim($_POST['descricao'] ?? '');
-    $preco     = floatval(str_replace(',', '.', $_POST['preco'] ?? '0'));
+    $titulo      = trim($_POST['titulo']    ?? '');
+    $descricao   = trim($_POST['descricao'] ?? '');
+    $preco       = floatval(str_replace(',', '.', $_POST['preco'] ?? '0'));
+    $tipo_tamanho = in_array($_POST['tipo_tamanho'] ?? '', ['letras', 'numerico'])
+                    ? $_POST['tipo_tamanho']
+                    : $tipo_tamanho_atual;
+    $tamanhos_lista = getTamanhosPorTipo($tipo_tamanho);
 
-    // Coleta quantidades por tamanho
+    // Coleta quantidades por tamanho conforme o tipo escolhido
     $estoque_novo = [];
     foreach ($tamanhos_lista as $tam) {
         $qty = intval($_POST['estoque_' . $tam] ?? 0);
@@ -78,13 +88,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $stmt_update = $conn->prepare(
             "UPDATE produtos
-             SET titulo = ?, descricao = ?, preco = ?, tamanho = ?,
+             SET titulo = ?, descricao = ?, preco = ?, tamanho = ?, tipo_tamanho = ?,
                  imagem = ?, imagem2 = ?, imagem3 = ?, imagem4 = ?
              WHERE id = ?"
         );
         $stmt_update->bind_param(
-            "ssdsssssi",
-            $titulo, $descricao, $preco, $tamanho_principal,
+            "ssdssssssi",
+            $titulo, $descricao, $preco, $tamanho_principal, $tipo_tamanho,
             $caminho_img1, $caminho_img2, $caminho_img3, $caminho_img4,
             $id
         );
@@ -104,16 +114,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Atualiza dados locais para refletir no formulário
             $produto = array_merge($produto, [
-                'titulo'    => $titulo,
-                'descricao' => $descricao,
-                'preco'     => $preco,
-                'tamanho'   => $tamanho_principal,
-                'imagem'    => $caminho_img1,
-                'imagem2'   => $caminho_img2,
-                'imagem3'   => $caminho_img3,
-                'imagem4'   => $caminho_img4,
+                'titulo'       => $titulo,
+                'descricao'    => $descricao,
+                'preco'        => $preco,
+                'tamanho'      => $tamanho_principal,
+                'tipo_tamanho' => $tipo_tamanho,
+                'imagem'       => $caminho_img1,
+                'imagem2'      => $caminho_img2,
+                'imagem3'      => $caminho_img3,
+                'imagem4'      => $caminho_img4,
             ]);
-            $estoque_atual = $estoque_novo;
+            $estoque_atual      = $estoque_novo;
+            $tipo_tamanho_atual = $tipo_tamanho;
+            $tamanhos_lista     = getTamanhosPorTipo($tipo_tamanho);
 
             $mensagem        = 'Produto atualizado com sucesso!';
             $classe_mensagem = 'alert-success';
@@ -143,12 +156,45 @@ $slots_img = [
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
+        .tipo-tamanho-selector {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .tipo-tamanho-selector label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: 2px solid var(--surface-border);
+            background: var(--surface);
+            transition: all 0.2s;
+            user-select: none;
+        }
+        .tipo-tamanho-selector input[type="radio"] {
+            accent-color: var(--primary-dark, #58a2a3);
+            width: 16px;
+            height: 16px;
+        }
+        .tipo-tamanho-selector label:has(input:checked) {
+            border-color: var(--primary-dark, #58a2a3);
+            background: rgba(88, 162, 163, 0.1);
+            color: var(--primary-dark, #58a2a3);
+        }
+        .estoque-panel { display: none; }
+        .estoque-panel.ativo { display: block; }
         .estoque-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
             gap: 12px;
             margin-top: 8px;
         }
+        .estoque-grid-numerico { grid-template-columns: repeat(4, 1fr); }
         .estoque-item {
             display: flex;
             flex-direction: column;
@@ -225,14 +271,33 @@ $slots_img = [
                        value="<?= number_format($produto['preco'], 2, ',', '') ?>" required>
             </div>
 
-            <!-- ESTOQUE POR TAMANHO -->
+            <!-- TIPO DE TAMANHO -->
             <div class="form-group">
-                <label>Estoque por Tamanho</label>
-                <span class="estoque-section-label">Informe a quantidade disponível em cada tamanho (0 = indisponível)</span>
+                <label>Tipo de Tamanho</label>
+                <div class="tipo-tamanho-selector">
+                    <label>
+                        <input type="radio" name="tipo_tamanho" value="letras"
+                               <?= ($tipo_tamanho_atual === 'letras') ? 'checked' : '' ?>
+                               onchange="alternarTipoTamanho(this.value)">
+                        🔤 PP / P / M / G / GG
+                    </label>
+                    <label>
+                        <input type="radio" name="tipo_tamanho" value="numerico"
+                               <?= ($tipo_tamanho_atual === 'numerico') ? 'checked' : '' ?>
+                               onchange="alternarTipoTamanho(this.value)">
+                        🔢 Numérico (34–46)
+                    </label>
+                </div>
+            </div>
+
+            <!-- ESTOQUE — LETRAS -->
+            <div class="form-group estoque-panel <?= ($tipo_tamanho_atual === 'letras') ? 'ativo' : '' ?>" id="painel-letras">
+                <label>Estoque por Tamanho (PP / P / M / G / GG)</label>
+                <span class="estoque-section-label">Informe a quantidade disponível (0 = indisponível)</span>
                 <div class="estoque-grid" id="estoque-grid">
-                    <?php foreach ($tamanhos_lista as $tam):
-                        $qty_atual = $estoque_atual[$tam] ?? 0;
-                        $res_tam   = $reservas_carrinho[$tam] ?? 0;
+                    <?php foreach ($tamanhos_letras as $tam):
+                        $qty_atual   = $estoque_atual[$tam] ?? 0;
+                        $res_tam     = $reservas_carrinho[$tam] ?? 0;
                         $sem_estoque = $qty_atual <= 0 ? 'sem-estoque' : '';
                     ?>
                     <div class="estoque-item <?= $sem_estoque ?>">
@@ -243,7 +308,7 @@ $slots_img = [
                                min="0" max="9999" step="1"
                                value="<?= $qty_atual ?>">
                         <?php if ($res_tam > 0): ?>
-                            <span style="font-size: 0.72rem; color: #f59e0b; margin-top: 4px; display: block;" title="Unidades atualmente reservadas em carrinhos de clientes">
+                            <span style="font-size: 0.72rem; color: #f59e0b; margin-top: 4px; display: block;">
                                 🛒 <?= $res_tam ?> no carrinho
                             </span>
                         <?php endif; ?>
@@ -251,7 +316,37 @@ $slots_img = [
                     <?php endforeach; ?>
                 </div>
                 <div class="estoque-total">
-                    Total em estoque: <span id="total-estoque"><?= array_sum($estoque_atual) ?></span> unidades
+                    Total: <span id="total-estoque-letras"><?= ($tipo_tamanho_atual === 'letras') ? array_sum(array_intersect_key($estoque_atual, array_flip($tamanhos_letras))) : 0 ?></span> unidades
+                </div>
+            </div>
+
+            <!-- ESTOQUE — NUMÉRICO -->
+            <div class="form-group estoque-panel <?= ($tipo_tamanho_atual === 'numerico') ? 'ativo' : '' ?>" id="painel-numerico">
+                <label>Estoque por Tamanho Numérico</label>
+                <span class="estoque-section-label">Informe a quantidade disponível (0 = indisponível)</span>
+                <div class="estoque-grid estoque-grid-numerico">
+                    <?php foreach ($tamanhos_numerico as $tam):
+                        $qty_atual   = $estoque_atual[$tam] ?? 0;
+                        $res_tam     = $reservas_carrinho[$tam] ?? 0;
+                        $sem_estoque = $qty_atual <= 0 ? 'sem-estoque' : '';
+                    ?>
+                    <div class="estoque-item <?= $sem_estoque ?>">
+                        <label for="estoque_<?= $tam ?>"><?= $tam ?></label>
+                        <input type="number" id="estoque_<?= $tam ?>"
+                               name="estoque_<?= $tam ?>"
+                               class="form-control estoque-input-num"
+                               min="0" max="9999" step="1"
+                               value="<?= $qty_atual ?>">
+                        <?php if ($res_tam > 0): ?>
+                            <span style="font-size: 0.72rem; color: #f59e0b; margin-top: 4px; display: block;">
+                                🛒 <?= $res_tam ?> no carrinho
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="estoque-total">
+                    Total: <span id="total-estoque-numerico"><?= ($tipo_tamanho_atual === 'numerico') ? array_sum(array_intersect_key($estoque_atual, array_flip($tamanhos_numerico))) : 0 ?></span> unidades
                 </div>
             </div>
 
@@ -297,21 +392,35 @@ $slots_img = [
     <?php include 'includes/rodape.php'; ?>
 
     <script>
-        // Atualiza total de estoque e destaca campos sem estoque em tempo real
-        const inputs = document.querySelectorAll('.estoque-input');
-        const totalEl = document.getElementById('total-estoque');
+        // Alterna entre painéis de tamanho
+        function alternarTipoTamanho(tipo) {
+            document.querySelectorAll('.estoque-panel').forEach(el => el.classList.remove('ativo'));
+            document.getElementById('painel-' + tipo).classList.add('ativo');
 
-        function atualizarTotal() {
+            // Zera inputs do painel inativo
+            const inativo = tipo === 'letras' ? 'painel-numerico' : 'painel-letras';
+            document.querySelectorAll('#' + inativo + ' input[type="number"]').forEach(inp => inp.value = 0);
+        }
+
+        // Atualiza total de estoque em tempo real
+        function atualizarTotal(panelId, spanId) {
+            const inputs = document.querySelectorAll('#' + panelId + ' input[type="number"]');
             let total = 0;
             inputs.forEach(inp => {
                 const val = parseInt(inp.value) || 0;
                 total += val;
                 inp.closest('.estoque-item').classList.toggle('sem-estoque', val <= 0);
             });
-            totalEl.textContent = total;
+            const el = document.getElementById(spanId);
+            if (el) el.textContent = total;
         }
 
-        inputs.forEach(inp => inp.addEventListener('input', atualizarTotal));
+        document.querySelectorAll('#painel-letras input[type="number"]').forEach(
+            inp => inp.addEventListener('input', () => atualizarTotal('painel-letras', 'total-estoque-letras'))
+        );
+        document.querySelectorAll('#painel-numerico input[type="number"]').forEach(
+            inp => inp.addEventListener('input', () => atualizarTotal('painel-numerico', 'total-estoque-numerico'))
+        );
     </script>
 </body>
 </html>
