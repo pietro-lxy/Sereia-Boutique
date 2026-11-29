@@ -97,8 +97,8 @@ function renderProdutoCard(array $produto, bool $is_admin = false, int $index = 
                 <h3 class="product-title"><?= $titulo ?></h3>
             </a>
             <p class="product-price"><?= $preco ?></p>
-            <p class="product-size">TAM: <?= $tamanho ?></p>
             <?php if ($is_admin): ?>
+            <p class="product-size">TAM: <?= $tamanho ?></p>
             <div class="admin-product-actions">
                 <a href="admin_editar_produto.php?id=<?= $id ?>" class="btn btn-warning">Editar</a>
                 <a href="admin_excluir_produto.php?id=<?= $id ?>" class="btn btn-danger"
